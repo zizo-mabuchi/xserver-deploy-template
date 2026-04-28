@@ -1,0 +1,69 @@
+name: Deploy to Xserver
+
+# このワークフローは Vite/React 等の SPA を Xserver の指定サブディレクトリに
+# FTPS で自動デプロイする。テンプレートとして複製・カスタマイズして利用する。
+#
+# 使い方：
+# 1. このファイルを各プロジェクトの .github/workflows/deploy-xserver.yml にコピー
+# 2. プロジェクト固有の値を 4 箇所カスタマイズ（このファイル下部 ★印）
+# 3. リポジトリの Settings → Secrets and variables → Actions に以下を登録：
+#    - FTP_SERVER       例: sv17044.xserver.jp
+#    - FTP_USERNAME     例: kochi-deploy@xs742091.xsrv.jp
+#    - FTP_PASSWORD     Xserver サブFTP 作成時のパスワード
+#    - VITE_WP_API_URL  例: https://xs742091.xsrv.jp/kochi/wp/wp-json
+# 4. main ブランチに push するだけで自動デプロイ
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:  # 手動実行も可能
+
+jobs:
+  deploy:
+    name: Build & Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          # ★ プロジェクト固有のビルド時環境変数を Secrets から渡す
+          VITE_WP_API_URL: ${{ secrets.VITE_WP_API_URL }}
+
+      - name: Deploy to Xserver via FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          # ★ ローカルのアップロード対象（通常 dist/）
+          local-dir: ./dist/
+          # ★ サーバー側の配置先（サブFTPがディレクトリ制限済みなら ./ で OK）
+          server-dir: ./
+          # サーバー側のファイルを完全削除しないモード（安全）
+          dangerous-clean-slate: false
+          # アップロード対象から除外するパターン
+          # ★ wp/ など サーバー側に残しておきたいディレクトリは必ず exclude する
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            **/.DS_Store
+            wp/**
+            wp/
+          log-level: standard
